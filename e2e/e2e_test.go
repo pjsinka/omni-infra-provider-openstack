@@ -450,17 +450,27 @@ func pollMachineRequest(t *testing.T, ctx context.Context, st state.State, msNam
 }
 
 // selectOmniVersions returns the Talos and Kubernetes version ids to use,
-// preferring the maximum stable version the Omni instance reports.
+// preferring the maximum stable versions the Omni instance reports. The
+// Kubernetes version must come from the chosen Talos version's
+// compatibility list: the two feeds drift independently, and picking the
+// overall kubernetes maximum produced a pair Omni rejects on cluster apply
+// (run 42: kubernetes 1.38.0 was listed before any Talos version
+// supported it).
 func selectOmniVersions(ctx context.Context, st state.State) (string, string, error) {
 	talosList, err := safe.ReaderListAll[*omni.TalosVersion](ctx, st)
 	if err != nil {
 		return "", "", fmt.Errorf("listing talos versions: %w", err)
 	}
 
-	var talosIDs []string
+	var (
+		talosIDs   []string
+		compatible = map[string][]string{}
+	)
 
 	for item := range talosList.All() {
-		talosIDs = append(talosIDs, item.Metadata().ID())
+		id := item.Metadata().ID()
+		talosIDs = append(talosIDs, id)
+		compatible[id] = item.TypedSpec().Value.CompatibleKubernetesVersions
 	}
 
 	k8sList, err := safe.ReaderListAll[*omni.KubernetesVersion](ctx, st)
@@ -479,7 +489,14 @@ func selectOmniVersions(ctx context.Context, st state.State) (string, string, er
 		return "", "", fmt.Errorf("talos: %w", err)
 	}
 
-	kubernetesVersion, err := selectVersion(k8sIDs)
+	// Candidates: reported Kubernetes versions compatible with the chosen
+	// Talos version — exactly the pair Omni validates on cluster apply.
+	candidates := intersect(compatible[talosVersion], k8sIDs)
+	if len(candidates) == 0 {
+		return "", "", fmt.Errorf("talos %s: no reported kubernetes version is compatible (compat %v, %d reported)", talosVersion, compatible[talosVersion], len(k8sIDs))
+	}
+
+	kubernetesVersion, err := selectVersion(candidates)
 	if err != nil {
 		return "", "", fmt.Errorf("kubernetes: %w", err)
 	}

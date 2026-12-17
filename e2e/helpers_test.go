@@ -7,6 +7,7 @@
 package e2e
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +17,10 @@ import (
 	"testing"
 
 	"github.com/blang/semver/v4"
+	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/cosi-project/runtime/pkg/state/impl/inmem"
+	"github.com/cosi-project/runtime/pkg/state/impl/namespaced"
+	"github.com/siderolabs/omni/client/pkg/omni/resources/omni"
 )
 
 // randomSuffix returns 8 lowercase hex characters, unique enough to isolate
@@ -114,6 +119,26 @@ func selectVersion(ids []string) (string, error) {
 	}
 }
 
+// intersect returns the elements of a that also appear in b, preserving a's
+// order.
+func intersect(a, b []string) []string {
+	inB := make(map[string]struct{}, len(b))
+
+	for _, s := range b {
+		inB[s] = struct{}{}
+	}
+
+	var out []string
+
+	for _, s := range a {
+		if _, ok := inB[s]; ok {
+			out = append(out, s)
+		}
+	}
+
+	return out
+}
+
 func TestSelectVersion(t *testing.T) {
 	tests := []struct {
 		name string
@@ -162,6 +187,58 @@ func TestSelectVersion(t *testing.T) {
 	if _, err := selectVersion([]string{"latest", "nightly"}); err == nil {
 		t.Error("selectVersion with only non-semver ids should error, got nil")
 	}
+}
+
+func TestSelectOmniVersions(t *testing.T) {
+	ctx := context.Background()
+
+	// buildState creates an in-memory Omni state with one Talos version
+	// (1.14.8) carrying the given compatibility list and one Kubernetes
+	// version resource per id.
+	buildState := func(t *testing.T, compat, kubernetesIDs []string) state.State {
+		t.Helper()
+
+		st := state.WrapCore(namespaced.NewState(inmem.Build))
+
+		talos := omni.NewTalosVersion("1.14.8")
+		talos.TypedSpec().Value.CompatibleKubernetesVersions = compat
+
+		if err := st.Create(ctx, talos); err != nil {
+			t.Fatalf("creating talos version: %v", err)
+		}
+
+		for _, id := range kubernetesIDs {
+			if err := st.Create(ctx, omni.NewKubernetesVersion(id)); err != nil {
+				t.Fatalf("creating kubernetes version %s: %v", id, err)
+			}
+		}
+
+		return st
+	}
+
+	t.Run("kubernetes version respects talos compatibility", func(t *testing.T) {
+		// Run 42 pin: the feed listed kubernetes 1.38.0 before any Talos
+		// version supported it; the reported maximum must not be picked
+		// blindly.
+		st := buildState(t, []string{"1.32.0", "1.36.8", "1.37.4"}, []string{"1.36.8", "1.37.4", "1.38.0"})
+
+		talosVersion, kubernetesVersion, err := selectOmniVersions(ctx, st)
+		if err != nil {
+			t.Fatalf("selectOmniVersions failed: %v", err)
+		}
+
+		if talosVersion != "1.14.8" || kubernetesVersion != "1.37.4" {
+			t.Errorf("selectOmniVersions = talos %s kubernetes %s, want talos 1.14.8 kubernetes 1.37.4", talosVersion, kubernetesVersion)
+		}
+	})
+
+	t.Run("empty intersection errors", func(t *testing.T) {
+		st := buildState(t, []string{"1.30.0"}, []string{"1.38.0"})
+
+		if _, _, err := selectOmniVersions(ctx, st); err == nil {
+			t.Error("selectOmniVersions with no compatible kubernetes version should error, got nil")
+		}
+	})
 }
 
 func TestRenderTemplates(t *testing.T) {
