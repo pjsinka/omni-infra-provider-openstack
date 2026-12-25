@@ -19,7 +19,6 @@ import (
 	"github.com/blang/semver/v4"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/cosi-project/runtime/pkg/state/impl/inmem"
-	"github.com/cosi-project/runtime/pkg/state/impl/namespaced"
 	"github.com/siderolabs/omni/client/pkg/omni/resources/omni"
 )
 
@@ -198,7 +197,7 @@ func TestSelectOmniVersions(t *testing.T) {
 	buildState := func(t *testing.T, compat, kubernetesIDs []string) state.State {
 		t.Helper()
 
-		st := state.WrapCore(namespaced.NewState(inmem.Build))
+		st := state.WrapCore(inmem.NewState())
 
 		talos := omni.NewTalosVersion("1.14.8")
 		talos.TypedSpec().Value.CompatibleKubernetesVersions = compat
@@ -244,7 +243,7 @@ func TestSelectOmniVersions(t *testing.T) {
 		// Run 50 pin: Omni v1.14.0 listed talos 1.15.0 but flagged it
 		// unsupported; selecting it made cluster apply fail with
 		// "talos version 1.15.0 is not supported by this Omni release".
-		st := state.WrapCore(namespaced.NewState(inmem.Build))
+		st := state.WrapCore(inmem.NewState())
 
 		supported := omni.NewTalosVersion("1.14.8")
 		supported.TypedSpec().Value.CompatibleKubernetesVersions = []string{"1.36.8", "1.37.4"}
