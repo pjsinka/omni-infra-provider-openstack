@@ -239,6 +239,41 @@ func TestSelectOmniVersions(t *testing.T) {
 			t.Error("selectOmniVersions with no compatible kubernetes version should error, got nil")
 		}
 	})
+
+	t.Run("skips talos versions flagged unsupported", func(t *testing.T) {
+		// Run 50 pin: Omni v1.14.0 listed talos 1.15.0 but flagged it
+		// unsupported; selecting it made cluster apply fail with
+		// "talos version 1.15.0 is not supported by this Omni release".
+		st := state.WrapCore(namespaced.NewState(inmem.Build))
+
+		supported := omni.NewTalosVersion("1.14.8")
+		supported.TypedSpec().Value.CompatibleKubernetesVersions = []string{"1.36.8", "1.37.4"}
+
+		listed := omni.NewTalosVersion("1.15.0")
+		listed.TypedSpec().Value.Unsupported = true
+		listed.TypedSpec().Value.CompatibleKubernetesVersions = []string{"1.38.0"}
+
+		for _, talos := range []*omni.TalosVersion{supported, listed} {
+			if err := st.Create(ctx, talos); err != nil {
+				t.Fatalf("creating talos version %s: %v", talos.Metadata().ID(), err)
+			}
+		}
+
+		for _, id := range []string{"1.37.4", "1.38.0"} {
+			if err := st.Create(ctx, omni.NewKubernetesVersion(id)); err != nil {
+				t.Fatalf("creating kubernetes version %s: %v", id, err)
+			}
+		}
+
+		talosVersion, kubernetesVersion, err := selectOmniVersions(ctx, st)
+		if err != nil {
+			t.Fatalf("selectOmniVersions failed: %v", err)
+		}
+
+		if talosVersion != "1.14.8" || kubernetesVersion != "1.37.4" {
+			t.Errorf("selectOmniVersions = talos %s kubernetes %s, want talos 1.14.8 kubernetes 1.37.4", talosVersion, kubernetesVersion)
+		}
+	})
 }
 
 func TestRenderTemplates(t *testing.T) {

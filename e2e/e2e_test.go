@@ -455,7 +455,11 @@ func pollMachineRequest(t *testing.T, ctx context.Context, st state.State, msNam
 // compatibility list: the two feeds drift independently, and picking the
 // overall kubernetes maximum produced a pair Omni rejects on cluster apply
 // (run 42: kubernetes 1.38.0 was listed before any Talos version
-// supported it).
+// supported it). Talos versions flagged unsupported are skipped: the flag
+// marks versions this Omni release cannot manage, which is how a Talos
+// minor newer than the release shows up in the feed (run 50: talos 1.15.0
+// was listed while Omni v1.14.0 rejected it as "not supported by this
+// Omni release").
 func selectOmniVersions(ctx context.Context, st state.State) (string, string, error) {
 	talosList, err := safe.ReaderListAll[*omni.TalosVersion](ctx, st)
 	if err != nil {
@@ -465,12 +469,23 @@ func selectOmniVersions(ctx context.Context, st state.State) (string, string, er
 	var (
 		talosIDs   []string
 		compatible = map[string][]string{}
+		total      int
 	)
 
 	for item := range talosList.All() {
+		total++
+
+		if item.TypedSpec().Value.Unsupported {
+			continue
+		}
+
 		id := item.Metadata().ID()
 		talosIDs = append(talosIDs, id)
 		compatible[id] = item.TypedSpec().Value.CompatibleKubernetesVersions
+	}
+
+	if len(talosIDs) == 0 {
+		return "", "", fmt.Errorf("all %d reported talos versions are flagged unsupported by this omni release", total)
 	}
 
 	k8sList, err := safe.ReaderListAll[*omni.KubernetesVersion](ctx, st)
