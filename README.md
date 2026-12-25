@@ -12,7 +12,7 @@ DevStack E2E pipeline in CI, and transient-error retries in deprovisioning.
 v0.2.2 adds a `firmware` machine class field (`uefi`/`bios` — separate Glance
 images per boot mode); v0.2.3 stamps the real release version into the binary;
 v0.2.4 raises the Nova request name limit to 255; v0.2.5 validates the e2e
-pipeline against Omni 1.14.0.
+pipeline against Omni 1.15.2.
 
 ## Highlights
 
@@ -95,7 +95,7 @@ Two layers, both wired into CI:
 - `make test` — hermetic Tier-1 API contract tests (gophercloud fake
   transport; no OpenStack needed); runs on every PR via `ci.yml`.
 - `make test-e2e` — Tier-2 end-to-end: a GitHub runner brings up DevStack
-  (stable/2026.2) + self-hosted Omni (v1.14.0) + this provider, then
+  (stable/2026.2) + self-hosted Omni (v1.15.2) + this provider, then
   `TestE2EProvisionDeprovision` provisions a machine through Omni
   (cluster → machine class → machine set), asserts the Nova server,
   boot volume, port and security group, deprovisions everything and waits

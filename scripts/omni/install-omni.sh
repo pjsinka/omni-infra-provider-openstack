@@ -5,9 +5,9 @@
 # OMNI_VERSION env var overrides the pinned default.
 set -euo pipefail
 
-# Pin: latest stable omni release at the time of writing (2026-11-23).
+# Pin: latest stable omni release at the time of writing (2026-12-25).
 # Bump deliberately after reviewing release notes of newer versions.
-DEFAULT_OMNI_VERSION="v1.14.0"
+DEFAULT_OMNI_VERSION="v1.15.2"
 
 WORKDIR=""
 VERSION="${OMNI_VERSION:-}"
