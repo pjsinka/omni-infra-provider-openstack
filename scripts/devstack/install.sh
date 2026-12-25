@@ -124,8 +124,20 @@ sudo rm -rf /var/lib/mysql /etc/mysql
 # Firefox: its transitional deb installs a SNAP from the store, which is
 # unreachable on runners (Run 6 hung 30 min in the retry loop).
 sudo apt-get -y purge firefox
+# Upgrade behind a policy-rc.d guard: package postinsts restart their
+# service through invoke-rc.d, and on the runner that fails (run on
+# 2026-12-25: php8.5-fpm 8.5.4-0ubuntu1.9, "action restart failed" ->
+# dpkg error -> apt exit 100; the system manager was not reachable).
+# policy-rc.d exiting 101 makes invoke-rc.d skip the service action and
+# return 0 (init-system-helpers invoke-rc.d(8): exit status 0 also when
+# the action "was not run because of runlevel/local policy constrains"),
+# so the upgrade goes through without touching any service. Scoped to the
+# dist-upgrade only — stack.sh's own installs keep their behaviour.
+printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+sudo chmod 0755 /usr/sbin/policy-rc.d
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get -y dist-upgrade
+sudo rm -f /usr/sbin/policy-rc.d
 
 # --- run stack.sh ----------------------------------------------------------------
 # stack.sh must run as a non-root user with sudo (the GitHub runner user is
